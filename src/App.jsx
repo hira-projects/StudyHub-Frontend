@@ -1,4 +1,7 @@
-
+import AdminResourceRequests from "./AdminResourceRequests";
+import ResourceRequestForm from "./ResourceRequestForm";
+import MyResourceRequests from "./MyResourceRequests";
+import ResourceChat from "./ResourceChat";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -105,15 +108,17 @@ const [pdfError, setPdfError] = useState("");
   const admin = user?.role === "admin";
 
   const adminPages = [
-    "dashboard",
-    "upload",
-    "manage",
-    "orders",
-    "students"
-  ];
+  "dashboard",
+  "upload",
+  "manage",
+  "orders",
+  "students",
+  "resource-requests"
+];
 
-  const showAdminWorkspace =
-    admin && adminPages.includes(page);
+const showAdminWorkspace =
+  admin &&
+  (adminPages.includes(page) || page.startsWith("resource-chat:"));
 
   const categories = useMemo(
     () => [
@@ -234,6 +239,7 @@ const [pdfError, setPdfError] = useState("");
     loadAccount();
   }, [user]);
 
+
   const go = p => {
     setPage(p);
     setNotice("");
@@ -255,35 +261,49 @@ const [pdfError, setPdfError] = useState("");
     setNotice("You have logged out.");
   }
 
-  function loginSuccess(data) {
-    if (!data?.token || !data?.user) {
-      setNotice("Invalid login response from server.");
-      return;
-    }
-
-    localStorage.setItem("pp_token", data.token);
-    localStorage.setItem("pp_user", JSON.stringify(data.user));
-
-    setUser(data.user);
-
-    setPage("dashboard");
-    setNotice("Welcome to StudyHub | Hoor!");
+function loginSuccess(data) {
+  if (!data?.token || !data?.user) {
+    setNotice("Invalid login response from server.");
+    return;
   }
 
-  async function reviewOrder(id, status) {
-    try {
-      await api(`/admin/orders/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status })
-      });
+  localStorage.setItem("pp_token", data.token);
+  localStorage.setItem("pp_user", JSON.stringify(data.user));
 
-      await loadAccount();
+  setUser(data.user);
 
-      setNotice(`Order marked ${status}.`);
-    } catch (e) {
-      setNotice(e.message);
-    }
+  setPage("dashboard");
+  setNotice("Welcome to StudyHub | Hoor!");
+}
+
+async function reviewOrder(orderId, status) {
+  try {
+    const data = await api(`/admin/orders/${orderId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status })
+    });
+
+    setNotice(
+      data.message ||
+      (status === "paid"
+        ? "Payment approved successfully."
+        : "Payment rejected successfully.")
+    );
+
+    // Refresh admin orders and statistics.
+    const [ordersData, statsData] = await Promise.all([
+      api("/admin/orders"),
+      api("/admin/stats")
+    ]);
+
+    setOrders(ordersData);
+    setStats(statsData);
+
+  } catch (error) {
+    setNotice(error.message || "Could not review payment.");
   }
+}
+
 
   // Delete only the student account.
   // The backend must preserve associated orders.
@@ -464,11 +484,12 @@ function closePaperPreview() {
             <div className="admin-ref-nav-group">
               <span className="admin-ref-nav-label">DASHBOARDS</span>
               {[
-                ["dashboard", "▦", "Overview"],
-                ["manage", "▤", "Paper library"],
-                ["orders", "▣", "Orders & payments"],
-                ["students", "♙", "Students"]
-              ].map(([id, icon, label]) => (
+  ["dashboard", "▦", "Overview"],
+  ["manage", "▤", "Paper library"],
+  ["orders", "▣", "Orders & payments"],
+  ["students", "♙", "Students"],
+  ["resource-requests", "✉", "Resource Requests"]
+].map(([id, icon, label]) => (
                 <button key={id} className={page === id ? "side-link active" : "side-link"} onClick={() => go(id)}>
                   <span>{icon}</span>{label}
                 </button>
@@ -490,7 +511,21 @@ function closePaperPreview() {
 
           <main className="admin-main admin-ref-main">
             <div className="admin-ref-toolbar">
-              <div className="admin-ref-crumb"><span>▦</span><b>{page === "dashboard" ? "Dashboard" : page === "upload" ? "Upload paper" : page === "manage" ? "Paper library" : page === "orders" ? "Orders & payments" : "Students"}</b></div>
+              <div className="admin-ref-crumb"><span>▦</span><b>
+  {page === "dashboard"
+    ? "Dashboard"
+    : page === "upload"
+    ? "Upload paper"
+    : page === "manage"
+    ? "Paper library"
+    : page === "orders"
+    ? "Orders & payments"
+    : page === "students"
+    ? "Students"
+    : page === "resource-requests"
+    ? "Resource Requests"
+    : "Dashboard"}
+</b></div>
               <div className="admin-ref-user">
                 <span className="admin-ref-online-dot" />
                 <span className="admin-ref-avatar">{(user?.name || "A").charAt(0).toUpperCase()}</span>
@@ -498,7 +533,7 @@ function closePaperPreview() {
                 <button className="admin-ref-logout" onClick={logout}>Log out</button>
               </div>
             </div>
-            {/* ADMIN OVERVIEW */}
+            
             {/* ADMIN OVERVIEW */}
 {page === "dashboard" && (() => {
               const week = getLastSevenDays(orders);
@@ -559,7 +594,14 @@ function closePaperPreview() {
                     </section>
 
                     <section className="admin-ref-card admin-ref-mini-card">
-                      <div className="admin-ref-card-title"><div><h3>Students</h3><p>Registered accounts</p></div><b>{students.length.toLocaleString()}</b></div>
+                      {/* <div className="admin-ref-card-title"><div><h3>Students</h3><p>Registered accounts</p></div><b>{students.length.toLocaleString()}</b></div> */}
+                      <div className="admin-ref-card-title">
+  <div>
+    <h3>Students</h3>
+    <p>Total registered accounts</p>
+  </div>
+  <b>{Number(stats.students || 0).toLocaleString()}</b>
+</div>
                       <svg className="admin-ref-student-chart" viewBox="0 0 620 150" preserveAspectRatio="none" role="img" aria-label="New student registrations over the last seven days">
                         <defs><linearGradient id="adminStudentFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#0a9b70" stopOpacity=".2"/><stop offset="100%" stopColor="#0a9b70" stopOpacity="0"/></linearGradient></defs>
                         <path d={studentPaths.area} fill="url(#adminStudentFill)" />
@@ -716,72 +758,96 @@ function closePaperPreview() {
               </>
             )}
 
-            {/* STUDENTS */}
-            {page === "students" && (
-              <>
-                <PageHeading
-                  eyebrow="PEOPLE"
-                  title="Students"
-                  subtitle="Manage registered student accounts. Deleting an account preserves its orders and purchase history."
-                />
+           
+{/* STUDENTS */}
+{page === "students" && (
+  
+  <>
 
-                <Panel>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Name</th>
-                          <th>Email</th>
-                          <th>Joined</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
+    <PageHeading
+      eyebrow="PEOPLE"
+      title="Students"
+      subtitle="Manage registered student accounts. Deleting an account preserves its orders and purchase history."
+    />
 
-                      <tbody>
-                        {students.map(s => (
-                          <tr key={s._id}>
-                            <td>{s.name}</td>
-                            <td>{s.email}</td>
+    <Panel>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Contact Number</th>
+              <th>Joined</th>
+              <th>Action</th>
+            </tr>
+          </thead>
 
-                            <td>
-                              {s.createdAt
-                                ? new Date(s.createdAt).toLocaleDateString()
-                                : "—"}
-                            </td>
+          <tbody>
+            {students.map(s => (
+              <tr key={s._id}>
+                <td>{s.name}</td>
 
-                            <td>
-                              <button
-                                type="button"
-                                className="text-btn danger-text"
-                                disabled={deletingStudentId === s._id}
-                                onClick={() => deleteStudent(s)}
-                              >
-                                {deletingStudentId === s._id
-                                  ? "Deleting..."
-                                  : "Delete"}
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                <td>{s.email}</td>
 
-                    {!students.length && (
-                      <Empty text="No students registered yet." />
-                    )}
-                  </div>
-                </Panel>
-              </>
-            )}
+                <td>
+                  {s.phone || "Not provided"}
+                </td>
+
+                <td>
+                  {s.createdAt
+                    ? new Date(s.createdAt).toLocaleDateString()
+                    : "—"}
+                </td>
+
+                <td>
+                  <button
+                    type="button"
+                    className="text-btn danger-text"
+                    disabled={deletingStudentId === s._id}
+                    onClick={() => deleteStudent(s)}
+                  >
+                    {deletingStudentId === s._id
+                      ? "Deleting..."
+                      : "Delete"}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {!students.length && (
+          <Empty text="No students registered yet." />
+        )}
+      </div>
+    </Panel>
+  </>
+)}
+
+
+{/* ADMIN RESOURCE REQUESTS */}
+{page === "resource-requests" && (
+  <AdminResourceRequests go={go} />
+)}
+
+{/* ADMIN RESOURCE REQUEST CHAT */}
+{page.startsWith("resource-chat:") && (
+  <ResourceChat
+    requestId={page.split(":")[1]}
+    go={go}
+    isAdmin={true}
+  />
+)}
+
           </main>
         </div>
       ) : (
+
+
         /* PUBLIC AND STUDENT PORTAL */
         <main className={page === "dashboard" ? "public-main student-dashboard-public" : "public-main"}>
-
-         
-                 
-            
+                                 
 {page === "home" && (
   <HomeLanding
     user={user}
@@ -857,23 +923,84 @@ function closePaperPreview() {
             </>
           )}
 
-          {/* STUDENT LOGIN */}
-          {page === "login" && (
-            <AuthForm mode="login" onSuccess={loginSuccess} />
-          )}
+     {/* BACHELOR RESOURCE REQUEST */}
+{page === "resource-bachelor" && (
+  <ResourceRequestForm
+    requestType="Bachelor"
+    go={go}
+    setNotice={setNotice}
+  />
+)}
+
+{/* RESEARCH RESOURCE REQUEST */}
+{page === "resource-research" && (
+  <ResourceRequestForm
+    requestType="Research"
+    go={go}
+    setNotice={setNotice}
+  />
+)}
+
+{/* MY RESOURCE REQUESTS */}
+{page === "my-resource-requests" && (
+  <MyResourceRequests
+    go={go}
+  />
+)}
+
+
+{/* BACHELOR RESOURCE REQUEST */}
+{page === "resource-bachelor" && (
+  <ResourceRequestForm
+    requestType="Bachelor"
+    go={go}
+    setNotice={setNotice}
+  />
+)}
+
+{/* RESEARCH RESOURCE REQUEST */}
+{page === "resource-research" && (
+  <ResourceRequestForm
+    requestType="Research"
+    go={go}
+    setNotice={setNotice}
+  />
+)}
+
+
+
+{/* RESOURCE REQUEST CHAT */}
+{page.startsWith("resource-chat:") && (
+  <ResourceChat
+    requestId={page.split(":")[1]}
+    go={go}
+    isAdmin={false}
+  />
+)}
+  
          
-           
+{/* STUDENT LOGIN */}
+{page === "login" && (
+  <AuthForm mode="login" onSuccess={loginSuccess} />
+)}
 
+{/* ADMIN LOGIN */}
+{page === "admin-login" && (
+  <AdminLogin onSuccess={loginSuccess} />
+)}
 
-          {/* ADMIN LOGIN */}
-          {page === "admin-login" && (
-            <AdminLogin onSuccess={loginSuccess} />
-          )}
+{/* STUDENT REGISTER */}
+{page === "register" && (
+  <AuthForm mode="register" onSuccess={loginSuccess} />
+)}
 
-          {/* STUDENT REGISTER */}
-          {page === "register" && (
-            <AuthForm mode="register" onSuccess={loginSuccess} />
-          )}
+{/* EMAIL VERIFICATION */}
+{page === "verify-email" && (
+  <EmailVerification
+    onLogin={() => setPage("login")}
+    setNotice={setNotice}
+  />
+)}
 
           {/* STUDENT PURCHASES */}
           {page === "account" && (
@@ -1388,8 +1515,19 @@ function closePaperPreview() {
 
 /* SIMPLE PUBLIC HOME PAGE */
 function HomeLanding({ user, go, logout, setCategory, setStudyLevel, setQuery }) {
-  const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
 
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
+const [expandedClass, setExpandedClass] = useState("");
+const [expandedOther, setExpandedOther] = useState("");
+const openResourcePage = (target) => {
+  if (!user) {
+    window.alert("Please log in first to submit or view resource requests.");
+    go("login");
+    return;
+  }
+
+  go(target);
+};
   const adminAccess = () => {
     if (user?.role === "admin") {
       go("dashboard");
@@ -1399,22 +1537,80 @@ function HomeLanding({ user, go, logout, setCategory, setStudyLevel, setQuery })
     go("admin-login");
   };
 
+  
   const browseCategory = (item) => {
-    setCategory("All");
-    setQuery(item.query);
-    setStudyLevel(item.level);
-    go("papers");
-  };
+  setCategory("All");
+  setQuery(item.query);
+  setStudyLevel(item.level);
+  go("papers");
+};
 
-  const paperCategories = [
-    { label: "9th Papers", query: "9th", level: "Matric" },
-    { label: "10th Papers", query: "10th", level: "Matric" },
-    { label: "11th Papers", query: "11th", level: "Intermediate" },
-    { label: "12th Papers", query: "12th", level: "Intermediate" },
-    { label: "Bachelor Papers", query: "bachelor", level: "University" },
-    { label: "Research Papers", query: "research", level: "Research" }
-  ];
-
+  
+       const paperCategories = [
+  {
+    label: "9th Class",
+    level: "Matric",
+    programs: [
+      { label: "Science Group", query: "9th Science" },
+      { label: "General / Arts Group", query: "9th Arts" }
+    ]
+  },
+  {
+    label: "10th Class",
+    level: "Matric",
+    programs: [
+      { label: "Science Group", query: "10th Science" },
+      { label: "General / Arts Group", query: "10th Arts" }
+    ]
+  },
+  {
+    label: "11th Class",
+    level: "Intermediate",
+    programs: [
+      { label: "FSc Pre-Medical", query: "11th Pre-Medical" },
+      { label: "FSc Pre-Engineering", query: "11th Pre-Engineering" },
+      { label: "ICS", query: "11th ICS" },
+      { label: "I.Com", query: "11th I.Com" },
+      { label: "FA / Humanities", query: "11th FA" }
+    ]
+  },
+  {
+    label: "12th Class",
+    level: "Intermediate",
+    programs: [
+      { label: "FSc Pre-Medical", query: "12th Pre-Medical" },
+      { label: "FSc Pre-Engineering", query: "12th Pre-Engineering" },
+      { label: "ICS", query: "12th ICS" },
+      { label: "I.Com", query: "12th I.Com" },
+      { label: "FA / Humanities", query: "12th FA" }
+    ]
+  },
+  {
+    label: "Bachelor Programs",
+    level: "University",
+    programs: [
+      { label: "BS Computer Science", query: "BS Computer Science" },
+      { label: "BS Information Technology", query: "BS Information Technology" },
+      { label: "BS Software Engineering", query: "BS Software Engineering" },
+      { label: "BBA", query: "BBA" },
+      { label: "BS Mathematics", query: "BS Mathematics" },
+      { label: "BS English", query: "BS English" },
+      { label: "Other Programs", query: "Bachelor" }
+    ]
+  },
+  {
+    label: "Research Papers",
+    level: "Research",
+    programs: [
+      { label: "Research Papers", query: "Research Papers" },
+      { label: "Past Papers", query: "Past Papers" },
+      { label: "Guess Papers", query: "Guess Papers" },
+      { label: "Research Articles", query: "Research Articles" },
+      { label: "Project Reports", query: "Project Reports" },
+      { label: "Final Year Projects", query: "Final Year Projects" }
+    ]
+  }
+];
   return (
     <div className="simple-home">
       <style>{`
@@ -1472,9 +1668,86 @@ function HomeLanding({ user, go, logout, setCategory, setStudyLevel, setQuery })
         <div className="simple-home-label">MAIN MENU</div>
         <button className="simple-home-link active" onClick={() => go("home")}><span>⌂</span>Home</button>
         <button className="simple-home-link" onClick={() => go(user ? "dashboard" : "login")}><span>▦</span>Student Portal</button>
-        <button className="simple-home-link" onClick={() => setCategoryMenuOpen(open => !open)} aria-expanded={categoryMenuOpen}><span>▤</span>Browse Papers<span className="simple-home-chevron">{categoryMenuOpen ? "⌃" : "⌄"}</span></button>
-        {categoryMenuOpen && <div className="simple-home-submenu">{paperCategories.map(item => <button key={item.label} onClick={() => browseCategory(item)}>{item.label}</button>)}</div>}
-        <button className="simple-home-link" onClick={() => document.getElementById("simple-home-services")?.scrollIntoView({behavior:"smooth"})}><span>✦</span>Services</button>
+        {/* <button className="simple-home-link" onClick={() => setCategoryMenuOpen(open => !open)} aria-expanded={categoryMenuOpen}><span>▤</span>Browse Papers<span className="simple-home-chevron">{categoryMenuOpen ? "⌃" : "⌄"}</span></button> */}
+      <button
+  className="simple-home-link"
+  onClick={() => setCategoryMenuOpen(open => !open)}
+  aria-expanded={categoryMenuOpen}
+>
+  <span>▤</span>
+  Browse Papers
+  <span className="simple-home-chevron">
+    {categoryMenuOpen ? "⌃" : "⌄"}
+  </span>
+</button>
+
+{categoryMenuOpen && (
+  <div className="simple-home-submenu">
+    {paperCategories.map(item => (
+      <div key={item.label}>
+        <button
+          onClick={() =>
+            setExpandedClass(current =>
+              current === item.label ? "" : item.label
+            )
+          }
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            width: "100%"
+          }}
+        >
+          {item.label}
+          <span>
+            {expandedClass === item.label ? "−" : "+"}
+          </span>
+        </button>
+
+        {expandedClass === item.label && (
+          <div style={{
+            marginLeft: 9,
+            paddingLeft: 9,
+            borderLeft: "1px solid rgba(119,192,160,.25)"
+          }}>
+            {item.programs.map(program => (
+              <button
+                key={program.label}
+                onClick={() => browseCategory({
+                  ...program,
+                  level: item.level
+                })}
+              >
+                {program.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    ))}
+  </div>
+)} 
+       
+       {/* {categoryMenuOpen && <div className="simple-home-submenu">{paperCategories.map(item => <button key={item.label} onClick={() => browseCategory(item)}>{item.label}</button>)}</div>} */}
+       {/* RESOURCE REQUESTS */}
+<div className="simple-home-label">STUDENT RESOURCES</div>
+
+<button
+  className="simple-home-link"
+  onClick={() => openResourcePage("resource-bachelor")}
+>
+  <span>⌘</span>
+  Bachelor Resource Request
+</button>
+
+<button
+  className="simple-home-link"
+  onClick={() => openResourcePage("resource-research")}
+>
+  <span>✧</span>
+  Research Resource Request
+</button>
+       <button className="simple-home-link" onClick={() => document.getElementById("simple-home-services")?.scrollIntoView({behavior:"smooth"})}><span>✦</span>Services</button>
         <button className="simple-home-link" onClick={() => document.getElementById("simple-home-about")?.scrollIntoView({behavior:"smooth"})}><span>ⓘ</span>About Us</button>
         <button className="simple-home-link" onClick={() => document.getElementById("simple-home-contact")?.scrollIntoView({behavior:"smooth"})}><span>✉</span>Contact</button>
         <div className="simple-home-bottom">
@@ -1484,6 +1757,13 @@ function HomeLanding({ user, go, logout, setCategory, setStudyLevel, setQuery })
             <button className="simple-home-link" onClick={() => go("register")}><span>＋</span>Register</button>
           </> : <>
             <button className="simple-home-link" onClick={() => go("account")}><span>▣</span>My Purchases</button>
+            <button
+  className="simple-home-link"
+  onClick={() => go("my-resource-requests")}
+>
+  <span>▤</span>
+  My Resource Requests
+</button>
             <button className="simple-home-link" onClick={logout}><span>↗</span>Log Out</button>
           </>}
           <button className="simple-home-link" onClick={adminAccess}><span>♙</span>Admin Dashboard</button>
@@ -1505,8 +1785,13 @@ function HomeLanding({ user, go, logout, setCategory, setStudyLevel, setQuery })
           <small>EXPLORE STUDYHUB</small><h2>Everything for your next study goal</h2><p>Choose your level and find relevant learning material in one place.</p>
           <div className="simple-home-services">
             <article className="simple-home-service"><span className="simple-home-icon">▤</span><b>School & College Papers</b><p>Find 9th, 10th, 11th and 12th class papers and notes.</p></article>
-            <article className="simple-home-service"><span className="simple-home-icon">⌘</span><b>Bachelor Resources</b><p>Explore undergraduate papers, notes and subject resources.</p></article>
-            <article className="simple-home-service"><span className="simple-home-icon">✧</span><b>Research Library</b><p>Discover research papers and academic study material.</p></article>
+            <article className="simple-home-service"><span className="simple-home-icon">⌘</span><b>Bachelor Resources</b><p> Explore undergraduate notes, papers and project resources
+  according to your university course outline and final-year
+  project requirements. Always follow your approved outline
+  and supervisor's instructions.</p></article>
+            <article className="simple-home-service"><span className="simple-home-icon">✧</span><b>Research Library</b><p>Explore research papers, past papers, guess papers,
+  research articles and project guidance to support your
+  academic studies and approved research outline.</p></article>
           </div>
         </section>
         <section className="simple-home-section" id="simple-home-about"><div className="simple-home-about-card"><small>ABOUT STUDYHUB | HOOR</small><h2>A focused space for curious minds</h2><p>StudyHub | Hoor helps students discover useful papers and study resources, preview available content and manage purchases through a student account. Administrators manage resources and verify payments through a separate protected dashboard.</p></div></section>
@@ -1918,33 +2203,68 @@ function Empty({ text }) {
   );
 }
 
+
+
+
 /* AUTHENTICATION FORM */
 
 function AuthForm({ mode, onSuccess }) {
   const [form, setForm] = useState({
     name: "",
     email: "",
-    password: ""
+    phone: "",
+    password: "",
+    confirmPassword: ""
   });
 
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function submit(e) {
     e.preventDefault();
 
-    setLoading(true);
     setError("");
+    setSuccess("");
+
+    if (
+      mode === "register" &&
+      form.password !== form.confirmPassword
+    ) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setLoading(true);
 
     try {
+      const { confirmPassword, ...submitData } = form;
+
       const data = await api(`/auth/${mode}`, {
         method: "POST",
-        body: JSON.stringify(form)
+        body: JSON.stringify(submitData)
       });
 
+      if (mode === "register") {
+        if (!data?.token || !data?.user) {
+          throw new Error(
+            "Registration succeeded, but automatic login failed. Please log in."
+          );
+        }
+
+        setSuccess("Account created! Welcome to StudyHub.");
+
+        // Automatically log in and open Student Dashboard.
+        onSuccess(data);
+
+        return;
+      }
+
+      // Normal login.
       onSuccess(data);
+
     } catch (e) {
-      setError(e.message);
+      setError(e.message || "Something went wrong.");
     } finally {
       setLoading(false);
     }
@@ -1968,22 +2288,41 @@ function AuthForm({ mode, onSuccess }) {
         </p>
 
         {mode === "register" && (
-          <label>
-            Full name
-            <input
-              required
-              value={form.name}
-              onChange={e =>
-                setForm({ ...form, name: e.target.value })
-              }
-            />
-          </label>
+          <>
+            <label>
+              Full name
+              <input
+                type="text"
+                autoComplete="name"
+                required
+                value={form.name}
+                onChange={e =>
+                  setForm({ ...form, name: e.target.value })
+                }
+              />
+            </label>
+
+            <label>
+              Mobile number
+              <input
+                type="tel"
+                autoComplete="tel"
+                required
+                placeholder="03XXXXXXXXX"
+                value={form.phone}
+                onChange={e =>
+                  setForm({ ...form, phone: e.target.value })
+                }
+              />
+            </label>
+          </>
         )}
 
         <label>
           Email address
           <input
             type="email"
+            autoComplete="email"
             required
             value={form.email}
             onChange={e =>
@@ -1996,7 +2335,12 @@ function AuthForm({ mode, onSuccess }) {
           Password
           <input
             type="password"
-            minLength="8"
+            autoComplete={
+              mode === "login"
+                ? "current-password"
+                : "new-password"
+            }
+            minLength={8}
             required
             value={form.password}
             onChange={e =>
@@ -2005,9 +2349,51 @@ function AuthForm({ mode, onSuccess }) {
           />
         </label>
 
-        {error && <p className="error">{error}</p>}
+        {mode === "register" && (
+          <label>
+            Confirm password
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+              value={form.confirmPassword}
+              onChange={e =>
+                setForm({
+                  ...form,
+                  confirmPassword: e.target.value
+                })
+              }
+            />
+          </label>
+        )}
 
-        <button className="btn full" disabled={loading}>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {success && (
+          <p
+            style={{
+              color: "#15803d",
+              background: "#dcfce7",
+              padding: "12px",
+              borderRadius: "8px",
+              fontSize: "14px"
+            }}
+            role="status"
+          >
+            {success}
+          </p>
+        )}
+
+        <button
+          className="btn full"
+          type="submit"
+          disabled={loading}
+        >
           {loading
             ? "Please wait..."
             : mode === "login"
@@ -2015,6 +2401,72 @@ function AuthForm({ mode, onSuccess }) {
             : "Create account"}
         </button>
       </form>
+    </div>
+  );
+}
+
+
+/* EMAIL VERIFICATION */
+
+function EmailVerification({ onLogin, setNotice }) {
+  const [status, setStatus] = useState("loading");
+  const [message, setMessage] = useState("Verifying your email...");
+
+  useEffect(() => {
+    async function verifyEmail() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const token = params.get("token");
+        const email = params.get("email");
+
+        if (!token || !email) {
+          setStatus("error");
+          setMessage("Verification link is invalid or incomplete.");
+          return;
+        }
+
+        const data = await api(
+          `/auth/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`
+        );
+
+        setStatus("success");
+        setMessage(data.message || "Your email has been verified successfully.");
+      } catch (error) {
+        setStatus("error");
+        setMessage(error.message || "Email verification failed.");
+      }
+    }
+
+    verifyEmail();
+  }, []);
+
+  return (
+    <div className="auth-wrap">
+      <div className="auth-card">
+        <span className="eyebrow">STUDYHUB ACCOUNT</span>
+
+        <h1>
+          {status === "loading"
+            ? "Verifying email..."
+            : status === "success"
+            ? "Email verified!"
+            : "Verification failed"}
+        </h1>
+
+        <p role="status">{message}</p>
+
+        {status === "success" && (
+          <button className="btn full" onClick={onLogin}>
+            Continue to Login
+          </button>
+        )}
+
+        {status === "error" && (
+          <button className="btn full" onClick={onLogin}>
+            Go to Login
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -2553,55 +3005,224 @@ function buyPaper(p, user, go, setNotice, setCheckoutPaper) {
   go("checkout");
 }
 
+
 /* CHECKOUT MODAL */
 
 function CheckoutModal({ paper, onClose, onDone }) {
   const [reference, setReference] = useState("");
+  const [paymentDate, setPaymentDate] = useState("");
   const [proof, setProof] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
   if (!paper) return null;
+
+  // Get today's date in the user's local timezone
+  const now = new Date();
+  const today =
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
   async function submit(e) {
     e.preventDefault();
-    if (!proof) { setError("Please upload your Easypaisa payment screenshot."); return; }
-    if (!/^image\/(png|jpeg|webp)$/.test(proof.type)) { setError("Please choose a JPG, PNG or WEBP screenshot."); return; }
-    if (proof.size > 5 * 1024 * 1024) { setError("Screenshot must be 5 MB or smaller."); return; }
-    setLoading(true); setError("");
+
+    if (!reference.trim()) {
+      setError("Please enter your Easypaisa Transaction ID.");
+      return;
+    }
+
+    if (!paymentDate) {
+      setError("Please select your payment date.");
+      return;
+    }
+
+    if (paymentDate > today) {
+      setError("Payment date cannot be in the future.");
+      return;
+    }
+
+    if (!proof) {
+      setError("Please upload your Easypaisa payment screenshot.");
+      return;
+    }
+
+    if (!/^image\/(png|jpeg|webp)$/.test(proof.type)) {
+      setError("Please choose a JPG, PNG or WEBP screenshot.");
+      return;
+    }
+
+    if (proof.size > 5 * 1024 * 1024) {
+      setError("Screenshot must be 5 MB or smaller.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
     try {
-      const signed = await api("/orders/proof-upload-url", { method: "POST", body: JSON.stringify({ fileName: proof.name, fileSize: proof.size, contentType: proof.type }) });
-      await uploadSignedFile("studyhub-pdfs", signed.proofPath, signed.token, proof);
-      await api("/orders", { method: "POST", body: JSON.stringify({ paperId: paper._id, method: "Easypaisa", proofFile: signed.proofPath, transactionReference: reference.trim() }) });
-      onDone("Payment screenshot submitted. Your order is pending admin verification. Download will unlock after approval.");
-    } catch (err) { setError(err.message || "Unable to submit payment proof."); }
-    finally { setLoading(false); }
+      const signed = await api("/orders/proof-upload-url", {
+        method: "POST",
+        body: JSON.stringify({
+          fileName: proof.name,
+          fileSize: proof.size,
+          contentType: proof.type
+        })
+      });
+
+      await uploadSignedFile(
+        "studyhub-pdfs",
+        signed.proofPath,
+        signed.token,
+        proof
+      );
+
+      await api("/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          paperId: paper._id,
+          method: "Easypaisa",
+          proofFile: signed.proofPath,
+          transactionReference: reference.trim(),
+          paymentDate
+        })
+      });
+
+      onDone(
+        "Payment screenshot submitted. Your order is pending admin verification. Download will unlock after approval."
+      );
+
+    } catch (err) {
+      setError(err.message || "Unable to submit payment proof.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
     <div className="modal-backdrop">
       <form className="checkout-modal" onSubmit={submit}>
-        <button type="button" className="modal-close" onClick={onClose}>×</button>
+        <button
+          type="button"
+          className="modal-close"
+          onClick={onClose}
+        >
+          ×
+        </button>
+
         <span className="eyebrow">EASYPAISA PAYMENT</span>
+
         <h2>Complete your purchase</h2>
-        <div className="checkout-item"><b>{paper.title}</b><strong>{money(paper.price)}</strong></div>
+
+        <div className="checkout-item">
+          <b>{paper.title}</b>
+          <strong>{money(paper.price)}</strong>
+        </div>
+
         <div className="payment-instructions">
           <b>Send payment to Easypaisa</b>
-          <p>Transfer the exact amount shown above, then upload a clear screenshot of the successful payment.</p>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",padding:"14px",background:"#effaf5",borderRadius:12,marginTop:12}}>
-            <span><small>Account number</small><strong style={{display:"block",fontSize:22,letterSpacing:1}}>03197090270</strong></span>
-            <button type="button" className="btn outline small" onClick={() => navigator.clipboard?.writeText("03197090270")}>Copy number</button>
+
+          <p>
+            Transfer the exact amount shown above, then upload
+            a clear screenshot of the successful payment.
+          </p>
+
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              padding: "14px",
+              background: "#effaf5",
+              borderRadius: 12,
+              marginTop: 12
+            }}
+          >
+            <span>
+              <small>Account number</small>
+              <strong
+                style={{
+                  display: "block",
+                  fontSize: 22,
+                  letterSpacing: 1
+                }}
+              >
+                03197090270
+              </strong>
+            </span>
+
+            <button
+              type="button"
+              className="btn outline small"
+              onClick={() =>
+                navigator.clipboard?.writeText("03197090270")
+              }
+            >
+              Copy number
+            </button>
           </div>
-          <small>Please verify the recipient details in Easypaisa before sending. Never share your PIN or OTP.</small>
+
+          <small>
+            Please verify the recipient details in Easypaisa
+            before sending. Never share your PIN or OTP.
+          </small>
         </div>
-        <label>Payment screenshot *<input type="file" accept="image/png,image/jpeg,image/webp" required onChange={e => setProof(e.target.files?.[0] || null)} /></label>
+
+        <label>
+          Payment screenshot *
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            required
+            onChange={e =>
+              setProof(e.target.files?.[0] || null)
+            }
+          />
+        </label>
+
         <small>JPG, PNG or WEBP · Maximum 5 MB</small>
-        <label>Transaction ID (optional)<input value={reference} onChange={e => setReference(e.target.value)} placeholder="You may add it, but it is not required" /></label>
+
+        <label>
+          Transaction ID *
+          <input
+            type="text"
+            value={reference}
+            onChange={e => setReference(e.target.value)}
+            placeholder="Enter your Easypaisa Transaction ID"
+            required
+          />
+        </label>
+
+        <label>
+          Payment Date *
+          <input
+            type="date"
+            value={paymentDate}
+            onChange={e => setPaymentDate(e.target.value)}
+            max={today}
+            required
+          />
+        </label>
+
         {error && <p className="error">{error}</p>}
-        <button className="btn full" disabled={loading}>{loading ? "Uploading proof..." : `Submit payment proof · ${money(paper.price)}`}</button>
-        <p className="fine-print">Your order stays pending until the administrator verifies the screenshot and approves the payment. The download button appears in My Purchases after approval. Do not share your Easypaisa PIN or OTP.</p>
+
+        <button className="btn full" disabled={loading}>
+          {loading
+            ? "Uploading proof..."
+            : `Submit payment proof · ${money(paper.price)}`}
+        </button>
+
+        <p className="fine-print">
+          Your order stays pending until the administrator
+          verifies the screenshot and approves the payment.
+          The download button appears in My Purchases after
+          approval. Do not share your Easypaisa PIN or OTP.
+        </p>
       </form>
     </div>
   );
 }
+
+
 
 export default App;
