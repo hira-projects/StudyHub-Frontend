@@ -88,10 +88,49 @@ export async function previewPaper(id) {
   const blob = await pdfResponse.blob();
   return { blob, previewMode: result.previewMode };
 }
+// Download exact purchased PDF version
+export async function downloadPaper(id, title, versionId) {
+  const token = getToken();
 
-// Download purchased PDF
-export async function downloadPaper(id, title) {
-  const blob = await api(`/papers/${id}/download`);
+  const params = new URLSearchParams();
+
+  if (versionId) {
+    params.set("versionId", versionId);
+  }
+
+  const query = params.toString()
+    ? `?${params.toString()}`
+    : "";
+
+  const response = await fetch(
+    `${API}/papers/${id}/download${query}`,
+    {
+      method: "GET",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      }
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    let message = "Unable to download PDF.";
+
+    try {
+      const error = JSON.parse(errorText);
+      message = error.message || message;
+    } catch {
+      message = errorText || message;
+    }
+
+    throw new Error(message);
+  }
+
+  const blob = await response.blob();
+
+  if (blob.type !== "application/pdf" && blob.size === 0) {
+    throw new Error("Downloaded PDF is empty or invalid.");
+  }
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -103,5 +142,5 @@ export async function downloadPaper(id, title) {
   a.click();
   a.remove();
 
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

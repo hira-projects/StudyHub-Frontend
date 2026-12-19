@@ -11,6 +11,71 @@ import { api, downloadPaper, previewPaper } from "./api";
 import { uploadSignedFile } from "./supabase";
 import "./App.css";
 
+
+const STUDY_CATEGORY_GROUPS = [
+  {
+    label: "9th Class",
+    level: "Matric",
+    programs: [
+      { label: "Science Group", query: "9th Science" },
+      { label: "Arts Group", query: "9th Arts" }
+    ]
+  },
+  {
+    label: "10th Class",
+    level: "Matric",
+    programs: [
+      { label: "Science Group", query: "10th Science" },
+      { label: "Arts Group", query: "10th Arts" }
+    ]
+  },
+  {
+    label: "11th Class",
+    level: "Intermediate",
+    programs: [
+      { label: "FSc Pre-Medical", query: "11th Pre-Medical" },
+      { label: "FSc Pre-Engineering", query: "11th Pre-Engineering" },
+      { label: "ICS", query: "11th ICS" },
+      { label: "I.Com", query: "11th I.Com" },
+      { label: "FA", query: "11th FA" }
+    ]
+  },
+  {
+    label: "12th Class",
+    level: "Intermediate",
+    programs: [
+      { label: "FSc Pre-Medical", query: "12th Pre-Medical" },
+      { label: "FSc Pre-Engineering", query: "12th Pre-Engineering" },
+      { label: "ICS", query: "12th ICS" },
+      { label: "I.Com", query: "12th I.Com" },
+      { label: "FA", query: "12th FA" }
+    ]
+  },
+  {
+    label: "Bachelor Programs",
+    level: "University",
+    programs: [
+      { label: "BS Computer Science", query: "BS Computer Science" },
+      { label: "BS Information Technology", query: "BS Information Technology" },
+      { label: "BS Software Engineering", query: "BS Software Engineering" },
+      { label: "BBA", query: "BBA" },
+      { label: "Other Programs", query: "Bachelor" }
+    ]
+  },
+  {
+    label: "Research Papers",
+    level: "Research",
+    programs: [
+      { label: "Research Papers", query: "Research Papers" },
+      { label: "Past Papers", query: "Past Papers" },
+      { label: "Research Articles", query: "Research Articles" },
+      { label: "Project Reports", query: "Project Reports" },
+      { label: "Final Year Projects", query: "Final Year Projects" }
+    ]
+  }
+];
+
+
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   "pdfjs-dist/build/pdf.worker.min.mjs",
   import.meta.url
@@ -86,6 +151,7 @@ function App() {
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState({});
   const [students, setStudents] = useState([]);
+  const [versionPaperId, setVersionPaperId] = useState("");
 
   // Student deletion state
   const [deletingStudentId, setDeletingStudentId] = useState(null);
@@ -94,7 +160,7 @@ function App() {
 const [category, setCategory] = useState("All");
 const [studyLevel, setStudyLevel] = useState("All");
 const [notice, setNotice] = useState("");
-
+const [libraryFilter, setLibraryFilter] = useState(null);
   const [checkoutPaper, setCheckoutPaper] = useState(null);
  const [previewPaperItem, setPreviewPaperItem] = useState(null);
 const [previewUrl, setPreviewUrl] = useState("");
@@ -128,52 +194,13 @@ const showAdminWorkspace =
     [papers]
   );
 
-  const filtered = useMemo(() => {
+ const filtered = useMemo(() => {
   return papers.filter(p => {
     const level = String(p.educationLevel || "").trim().toLowerCase();
     const paperCategory = String(p.category || "").trim().toLowerCase();
     const paperType = String(p.paperType || "").trim().toLowerCase();
     const className = String(p.className || "").trim().toLowerCase();
     const program = String(p.program || "").trim().toLowerCase();
-
-    let matchesStudyLevel = true;
-
-    if (studyLevel === "Matric") {
-      matchesStudyLevel =
-        level === "matric" ||
-        paperCategory.includes("matric") ||
-        ["9", "9th", "10", "10th", "class 9", "class 10"].some(
-          value => className.includes(value)
-        );
-    }
-
-    else if (studyLevel === "Intermediate") {
-      matchesStudyLevel =
-        level === "intermediate" ||
-        paperCategory.includes("intermediate") ||
-        ["fsc", "ics", "fa", "i.com"].some(
-          value => program.includes(value)
-        );
-    }
-
-    else if (studyLevel === "University") {
-      matchesStudyLevel =
-        ["undergraduate", "postgraduate", "mphil / ms", "phd", "professional"].includes(level) ||
-        paperCategory.includes("university") ||
-        program.includes("bs") ||
-        program.includes("bachelor") ||
-        program.includes("master");
-    }
-
-    else if (studyLevel === "Research") {
-      matchesStudyLevel =
-        paperCategory.includes("research") ||
-        paperType.includes("research") ||
-        paperType.includes("thesis");
-    }
-
-    const matchesCategory =
-      category === "All" || p.category === category;
 
     const searchableText = [
       p.title,
@@ -183,14 +210,111 @@ const showAdminWorkspace =
       p.paperType,
       p.className,
       p.program,
-      p.boardUniversity
+      p.boardUniversity,
+      p.description,
+      p.examType,
+      ...(Array.isArray(p.tags) ? p.tags : [])
     ].filter(Boolean).join(" ").toLowerCase();
 
-    const matchesQuery = searchableText.includes(query.trim().toLowerCase());
+    let matchesStudyLevel = true;
 
-    return matchesStudyLevel && matchesCategory && matchesQuery;
+    if (studyLevel === "Matric") {
+      matchesStudyLevel =
+        level === "matric" ||
+        paperCategory.includes("matric") ||
+        /\b(9|9th|10|10th)\b/.test(className + " " + searchableText);
+    } else if (studyLevel === "Intermediate") {
+      matchesStudyLevel =
+        level === "intermediate" ||
+        paperCategory.includes("intermediate") ||
+        ["fsc", "ics", "fa", "i.com"].some(value => program.includes(value)) ||
+        /\b(11|11th|12|12th)\b/.test(searchableText);
+    } else if (studyLevel === "University") {
+      matchesStudyLevel =
+        ["undergraduate", "postgraduate", "mphil / ms", "phd", "professional"].includes(level) ||
+        paperCategory.includes("university") ||
+        program.includes("bs") ||
+        program.includes("bachelor") ||
+        program.includes("master") ||
+        searchableText.includes("bachelor");
+    } else if (studyLevel === "Research") {
+      matchesStudyLevel =
+        paperCategory.includes("research") ||
+        paperType.includes("research") ||
+        paperType.includes("thesis") ||
+        searchableText.includes("research");
+    }
+
+    const matchesCategory =
+      category === "All" || p.category === category;
+
+    const searchTokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matchesQuery = searchTokens.every(token =>
+      searchableText.includes(token)
+    );
+
+   // Selected class/program filter
+const selectedFilter = String(libraryFilter || "").trim().toLowerCase();
+const matchesLibraryFilter = (() => {
+  if (!selectedFilter) return true;
+
+  const paperClass = String(p.className || "").trim().toLowerCase();
+  const paperProgram = String(p.program || "").trim().toLowerCase();
+
+  const classText = `${paperClass} ${p.title || ""}`.toLowerCase();
+
+  // Detect selected class
+  const classNumber = selectedFilter.match(
+    /(?:class\s*)?(9|10|11|12)(?:th)?/
+  );
+
+  // Detect selected program
+  const filter = selectedFilter
+    .replace(/class\s*/g, "")
+    .replace(/\b(9|10|11|12)(?:th)?\b/g, "")
+    .trim();
+
+  const programAliases = {
+    "science": "science",
+    "science group": "science",
+    "arts": "arts",
+    "arts group": "arts",
+    "pre-medical": "pre-medical",
+    "fsc pre-medical": "pre-medical",
+    "pre-engineering": "pre-engineering",
+    "fsc pre-engineering": "pre-engineering",
+    "ics": "ics",
+    "i.com": "i.com",
+    "fa": "fa"
+  };
+
+  const requiredProgram =
+    programAliases[filter] || filter;
+
+  if (classNumber) {
+    const number = classNumber[1];
+
+    const classMatch = new RegExp(
+      `class\\s*${number}|${number}th|grade\\s*${number}`,
+      "i"
+    ).test(classText);
+
+    const programMatch = paperProgram.includes(requiredProgram);
+
+    return classMatch && programMatch;
+  }
+
+  // Bachelor and Research
+  return paperProgram.includes(filter);
+})();
+    return (
+      matchesStudyLevel &&
+      matchesCategory &&
+      matchesQuery &&
+      matchesLibraryFilter
+    );
   });
-}, [papers, category, studyLevel, query]);
+}, [papers, category, studyLevel, query, libraryFilter]);
 
   // Load publicly available papers.
   async function loadPublic() {
@@ -239,12 +363,21 @@ const showAdminWorkspace =
     loadAccount();
   }, [user]);
 
+const go = (p, filter = null) => {
+  setPage(p);
 
-  const go = p => {
-    setPage(p);
-    setNotice("");
-    window.scrollTo(0, 0);
-  };
+  if (p === "papers") {
+    setLibraryFilter(filter);
+    setQuery("");
+    setCategory("All");
+    setStudyLevel("All");
+  } else {
+    setLibraryFilter(null);
+  }
+
+  setNotice("");
+  window.scrollTo(0, 0);
+};
 
   function logout() {
     localStorage.removeItem("pp_token");
@@ -642,103 +775,155 @@ function closePaperPreview() {
                   title="Upload a paper"
                   subtitle="Add a PDF resource and set its purchase price."
                 />
-
                 <UploadForm
-                  onDone={async msg => {
-                    setNotice(msg);
-                    await loadPublic();
-                    await loadAccount();
-                    go("manage");
-                  }}
-                />
+  papers={papers}
+  initialPaperId={versionPaperId}
+  onDone={async msg => {
+    setNotice(msg);
+    setVersionPaperId("");
+    await loadPublic();
+    await loadAccount();
+    go("manage");
+  }}
+/>
               </>
             )}
 
-            {/* MANAGE PAPERS */}
-            {page === "manage" && (
-              <>
-                <PageHeading
-                  eyebrow="LIBRARY"
-                  title="Manage papers"
-                  subtitle="Edit visibility, prices and paper details."
-                />
+           
+{/* MANAGE PAPERS */}
+{page === "manage" && (
+  <>
+    <PageHeading
+      eyebrow="LIBRARY"
+      title="Manage papers"
+      subtitle="Manage published resources, PDF versions and archived papers."
+    />
 
-                <Panel>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Paper</th>
-                          <th>Category</th>
-                          <th>Price</th>
-                          <th>Status</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
+    <Panel>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Paper</th>
+              <th>Category</th>
+              <th>Price</th>
+              <th>Version</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
 
-                      <tbody>
-                        {papers.map(p => (
-                          <tr key={p._id}>
-                            <td>
-                              <b>{p.title}</b>
-                              <small>{p.subject}</small>
-                            </td>
+          <tbody>
+            {papers.map(p => (
+              <tr key={p._id}>
+                <td>
+                  <b>{p.title}</b>
+                  <small>{p.subject}</small>
+                </td>
 
-                            <td>{p.category}</td>
-                            <td>{money(p.price)}</td>
+                <td>{p.category}</td>
 
-                            <td>
-                              <span
-                                className={
-                                  p.isPublished
-                                    ? "pill green"
-                                    : "pill gray"
-                                }
-                              >
-                                {p.isPublished ? "Published" : "Hidden"}
-                              </span>
-                            </td>
+                <td>{money(p.price)}</td>
 
-                            <td>
-                              <button
-                                className="text-btn"
-                                onClick={() =>
-                                  editPaper(p, loadAccount, setNotice)
-                                }
-                              >
-                                Edit
-                              </button>
+                <td>
+                  {p.currentVersion?.versionNumber
+                    ? `Version ${p.currentVersion.versionNumber}`
+                    : "Not migrated"}
+                </td>
 
-                              <button
-                                className="text-btn"
-                                onClick={() =>
-                                  togglePaperVisibility(p, loadAccount, setNotice)
-                                }
-                              >
-                                {p.isPublished ? "Hide" : "Publish"}
-                              </button>
+                <td>
+                  {p.isDeleted ? (
+                    <span className="pill gray">Archived</span>
+                  ) : (
+                    <span
+                      className={
+                        p.isPublished
+                          ? "pill green"
+                          : "pill gray"
+                      }
+                    >
+                      {p.isPublished ? "Published" : "Hidden"}
+                    </span>
+                  )}
+                </td>
 
-                              <button
-                                className="text-btn danger-text"
-                                onClick={() =>
-                                  deletePaper(p._id, loadAccount, setNotice)
-                                }
-                              >
-                                Delete
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                <td>
+                  {!p.isDeleted && (
+                    <>
+                      <button
+                        className="text-btn"
+                        onClick={() =>
+                          editPaper(p, loadAccount, setNotice)
+                        }
+                      >
+                        Edit
+                      </button>
 
-                    {!papers.length && (
-                      <Empty text="No papers uploaded yet." />
-                    )}
-                  </div>
-                </Panel>
-              </>
-            )}
+                     
+                     <button
+  className="text-btn"
+  onClick={() => {
+    setVersionPaperId(p._id);
+    setNotice("");
+    go("upload");
+  }}
+>
+  Upload Version
+</button>
+
+                      <button
+                        className="text-btn"
+                        onClick={() =>
+                          togglePaperVisibility(p, loadAccount, setNotice)
+                        }
+                      >
+                        {p.isPublished ? "Hide" : "Publish"}
+                      </button>
+
+                      <button
+                        className="text-btn danger-text"
+                        onClick={() =>
+                          deletePaper(p._id, loadAccount, setNotice)
+                        }
+                      >
+                        Archive
+                      </button>
+                    </>
+                  )}
+
+                  {p.isDeleted && (
+                    <button
+                      className="text-btn"
+                      onClick={async () => {
+                        try {
+                          await api(`/papers/${p._id}/restore`, {
+                            method: "PATCH"
+                          });
+
+                          await loadAccount();
+                          setNotice("Paper restored successfully.");
+                        } catch (e) {
+                          setNotice(e.message);
+                        }
+                      }}
+                    >
+                      Restore
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {!papers.length && (
+          <Empty text="No papers uploaded yet." />
+        )}
+      </div>
+    </Panel>
+  </>
+)}
+
 
             {/* ORDERS AND PAYMENTS */}
             {page === "orders" && (
@@ -932,29 +1117,11 @@ function closePaperPreview() {
   />
 )}
 
-{/* RESEARCH RESOURCE REQUEST */}
-{page === "resource-research" && (
-  <ResourceRequestForm
-    requestType="Research"
-    go={go}
-    setNotice={setNotice}
-  />
-)}
 
 {/* MY RESOURCE REQUESTS */}
 {page === "my-resource-requests" && (
   <MyResourceRequests
     go={go}
-  />
-)}
-
-
-{/* BACHELOR RESOURCE REQUEST */}
-{page === "resource-bachelor" && (
-  <ResourceRequestForm
-    requestType="Bachelor"
-    go={go}
-    setNotice={setNotice}
   />
 )}
 
@@ -1028,6 +1195,11 @@ function closePaperPreview() {
                     <div className="order-card" key={o._id}>
                       <div>
                         <b>{o.paper?.title || "Paper"}</b>
+                        {o.paperVersion?.versionNumber && (
+  <small>
+    PDF Version: {o.paperVersion.versionNumber}
+  </small>
+)}
 
                         <p>
                           {o.method} ·{" "}
@@ -1051,18 +1223,19 @@ function closePaperPreview() {
                         </span>
 
                         {o.status === "paid" && o.paper?._id && (
-                          <button
-                            className="btn small"
-                            onClick={() =>
-                              downloadPaper(
-                                o.paper._id,
-                                o.paper.title
-                              ).catch(e => setNotice(e.message))
-                            }
-                          >
-                            Download PDF
-                          </button>
-                        )}
+  <button
+    className="btn small"
+    onClick={() =>
+      downloadPaper(
+        o.paper._id,
+        o.paper.title,
+        o.paperVersion?._id
+      ).catch(e => setNotice(e.message))
+    }
+  >
+    Download PDF
+  </button>
+)}
 
                         {o.status === "pending" && (
                           <small>Awaiting admin approval</small>
@@ -1833,6 +2006,105 @@ function StudentDashboard({
   ];
   while (calendarCells.length % 7 !== 0) calendarCells.push(null);
   const userInitial = (user?.name || "S").charAt(0).toUpperCase();
+  const [expandedCategory, setExpandedCategory] = useState(null);
+const libraryGroups = [
+  // 9th Class
+  {
+    title: "9th Class - Science Group",
+    filter: "Class 9 Science Group",
+    match: p =>
+      /class\s*9|9th|grade\s*9/i.test(p.className || "") &&
+      /science/i.test(p.program || "")
+  },
+  {
+    title: "9th Class - Arts Group",
+    filter: "Class 9 Arts Group",
+    match: p =>
+      /class\s*9|9th|grade\s*9/i.test(p.className || "") &&
+      /arts/i.test(p.program || "")
+  },
+
+  // 10th Class
+  {
+    title: "10th Class - Science Group",
+    filter: "Class 10 Science Group",
+    match: p =>
+      /class\s*10|10th|grade\s*10/i.test(p.className || "") &&
+      /science/i.test(p.program || "")
+  },
+  {
+    title: "10th Class - Arts Group",
+    filter: "Class 10 Arts Group",
+    match: p =>
+      /class\s*10|10th|grade\s*10/i.test(p.className || "") &&
+      /arts/i.test(p.program || "")
+  },
+
+  // 11th Class
+  ...[
+    "FSc Pre-Medical",
+    "FSc Pre-Engineering",
+    "ICS",
+    "I.Com",
+    "FA"
+  ].map(program => ({
+    title: `11th Class - ${program}`,
+    filter: `Class 11 ${program}`,
+    match: p =>
+      /class\s*11|11th|grade\s*11/i.test(p.className || "") &&
+      String(p.program || "").trim().toLowerCase() === program.toLowerCase()
+  })),
+
+  // 12th Class
+  ...[
+    "FSc Pre-Medical",
+    "FSc Pre-Engineering",
+    "ICS",
+    "I.Com",
+    "FA"
+  ].map(program => ({
+    title: `12th Class - ${program}`,
+    filter: `Class 12 ${program}`,
+    match: p =>
+      /class\s*12|12th|grade\s*12/i.test(p.className || "") &&
+      String(p.program || "").trim().toLowerCase() === program.toLowerCase()
+  })),
+
+  // Bachelor Programs
+  ...[
+    "BS Computer Science",
+    "BS Information Technology",
+    "BS Software Engineering",
+    "BBA"
+  ].map(program => ({
+    title: program,
+    filter: program,
+    match: p =>
+      String(p.program || "").trim().toLowerCase() === program.toLowerCase()
+  })),
+
+  // Research
+  ...[
+    "Research Papers",
+    "Past Papers",
+    "Research Articles",
+    "Project Reports",
+    "Final Year Projects"
+  ].map(program => ({
+    title: program,
+    filter: program,
+    match: p =>
+      String(p.program || "").trim().toLowerCase() === program.toLowerCase() ||
+      String(p.paperType || "").trim().toLowerCase() === program.toLowerCase()
+  }))
+];
+
+const visibleLibraryPapers = papers.filter(
+  p => p.isPublished !== false
+);
+
+
+  
 
   return (
     <div className={`student-ref-layout ${isHome ? "student-home-gradient" : ""}`}>
@@ -1875,31 +2147,115 @@ function StudentDashboard({
           <span>StudyHub | Hoor<small>LEARNING SPACE</small></span>
         </button>
 
-        <div className="student-ref-nav-label">LEARNING</div>
-        <button className="student-ref-nav active" onClick={() => go("dashboard")}><span>▦</span>Dashboard</button>
-        <button className="student-ref-nav" onClick={() => go("papers")}><span>▤</span>Courses & papers</button>
-        <button className="student-ref-nav" onClick={() => go("account")}><span>▣</span>My purchases</button>
-        <button className="student-ref-nav" onClick={() => go("papers")}><span>⌕</span>Resources</button>
-        <div className="student-ref-nav-label">ACCOUNT</div>
-        <button className="student-ref-nav" onClick={() => go("home")}><span>⌂</span>Home page</button>
-        <button
-          className="student-ref-nav student-admin-entry"
-          onClick={() => {
-            if (user?.role === "admin") {
-              go("dashboard");
-            } else {
-              window.alert("Access restricted. Admin Dashboard is for authorized administrators only. Please sign in with an administrator account.");
-              go("admin-login");
-            }
-          }}
-        ><span>🔒</span>Admin Dashboard</button>
+       
+<div className="student-ref-nav-label">MAIN MENU</div>
 
-        <div className="student-ref-side-promo">
-          <div className="student-ref-promo-art">✦</div>
-          <b>Build your study library</b>
-          <p>Explore more notes and past papers for your next study session.</p>
-          <button onClick={() => go("papers")}>Explore papers</button>
-        </div>
+<button className="student-ref-nav" onClick={() => go("home")}>
+  <span>⌂</span>Home
+</button>
+
+<button className="student-ref-nav" onClick={() => go("dashboard")}>
+  <span>▦</span>Student Portal
+</button>
+
+<button className="student-ref-nav" onClick={() => go("papers")}>
+  <span>▤</span>Browse Papers
+</button>
+
+{STUDY_CATEGORY_GROUPS.map(group => (
+  <div key={group.label}>
+    <button
+      className="student-ref-nav"
+      onClick={() =>
+        setExpandedCategory(
+          expandedCategory === group.label ? null : group.label
+        )
+      }
+    >
+      <span>＋</span>
+      {group.label}
+      <span style={{ marginLeft: "auto" }}>
+        {expandedCategory === group.label ? "−" : "+"}
+      </span>
+    </button>
+
+    {expandedCategory === group.label && (
+      <div style={{ paddingLeft: 18 }}>
+        {group.programs.map(program => (
+          <button
+            key={program.query}
+            className="student-ref-nav"
+          onClick={() => go("papers", program.query)}
+          >
+            <span>›</span>
+            {program.label}
+          </button>
+        ))}
+      </div>
+    )}
+  </div>
+))}
+
+<div className="student-ref-nav-label">STUDENT RESOURCES</div>
+
+<button className="student-ref-nav" onClick={() => go("resource-bachelor")}>
+  <span>⌘</span>Bachelor Resource Request
+</button>
+
+<button className="student-ref-nav" onClick={() => go("resource-research")}>
+  <span>✧</span>Research Resource Request
+</button>
+
+<button className="student-ref-nav" onClick={() => go("home")}>
+  <span>✦</span>Services
+</button>
+
+<button className="student-ref-nav" onClick={() => go("home")}>
+  <span>ⓘ</span>About Us
+</button>
+
+<button className="student-ref-nav" onClick={() => go("home")}>
+  <span>✉</span>Contact
+</button>
+
+<div className="student-ref-nav-label">ACCOUNT</div>
+
+<button className="student-ref-nav" onClick={() => go("account")}>
+  <span>▣</span>My Purchases
+</button>
+
+<button
+  className="student-ref-nav"
+  onClick={() => go("my-resource-requests")}
+>
+  <span>▤</span>My Resource Requests
+</button>
+
+<button className="student-ref-nav" onClick={logout}>
+  <span>↗</span>Log Out
+</button>
+
+<button
+  className="student-ref-nav student-admin-entry"
+  onClick={() => {
+    if (user?.role === "admin") {
+      go("dashboard");
+    } else {
+      window.alert("Access restricted. Admin Dashboard is for authorized administrators only.");
+      go("admin-login");
+    }
+  }}
+>
+  <span>🔒</span>Admin Dashboard
+</button>
+
+<div className="student-ref-side-promo">
+  <div className="student-ref-promo-art">✦</div>
+  <b>Build your study library</b>
+  <p>Explore more notes and past papers for your next study session.</p>
+  <button onClick={() => go("papers")}>Explore papers</button>
+</div>
+
       </aside>
 
       <main className="student-ref-main">
@@ -1996,13 +2352,88 @@ function StudentDashboard({
             </section>
           </div>
 
-          <section className="student-ref-card student-ref-library-card">
-            <div className="student-ref-card-head"><div><h2>My Library</h2><p>Discover study papers and learning resources</p></div><button onClick={() => go("papers")}>Browse all papers →</button></div>
-            <div className="paper-grid student-ref-paper-grid">
-              {papers.slice(0, 3).map(paper => <PaperCard key={paper._id} paper={paper} onPreview={() => openPaperPreview(paper)} onBuy={() => handleBuy(paper)} />)}
+         
+<section className="student-ref-card student-ref-library-card">
+  <div className="student-ref-card-head">
+    <div>
+      <h2>My Library</h2>
+      <p>Explore all available papers by class and program.</p>
+    </div>
+    <button onClick={() => go("papers")}>
+      Browse all papers →
+    </button>
+  </div>
+
+  <div className="student-library-groups">
+    {libraryGroups.map(group => {
+      const groupPapers = visibleLibraryPapers.filter(group.match);
+
+      return (
+        <section
+          className="student-library-group"
+          key={group.title}
+        >
+          <div className="student-library-group-heading">
+            <div>
+              <h3>{group.title}</h3>
+              <small>
+                {groupPapers.length} papers available
+              </small>
             </div>
-            {!papers.length && <Empty text="No papers are available right now." />}
-          </section>
+            <button onClick={() => go("papers", group.filter)}></button>
+          </div>
+
+          {groupPapers.length > 0 ? (
+            <div className="paper-grid student-ref-paper-grid">
+              {groupPapers.map(paper => (
+                <PaperCard
+                  key={paper._id}
+                  paper={paper}
+                  onPreview={() => openPaperPreview(paper)}
+                  onBuy={() => handleBuy(paper)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="student-library-empty">
+              No papers available in this section yet.
+            </p>
+          )}
+        </section>
+      );
+    })}
+
+    {visibleLibraryPapers.filter(
+      paper => !libraryGroups.some(group => group.match(paper))
+    ).length > 0 && (
+      <section className="student-library-group">
+        <div className="student-library-group-heading">
+          <h3>Other Study Resources</h3>
+        </div>
+
+        <div className="paper-grid student-ref-paper-grid">
+          {visibleLibraryPapers
+            .filter(
+              paper => !libraryGroups.some(group => group.match(paper))
+            )
+            .map(paper => (
+              <PaperCard
+                key={paper._id}
+                paper={paper}
+                onPreview={() => openPaperPreview(paper)}
+                onBuy={() => handleBuy(paper)}
+              />
+            ))}
+        </div>
+      </section>
+    )}
+  </div>
+
+  {!visibleLibraryPapers.length && (
+    <Empty text="No published papers are available right now." />
+  )}
+</section>
+
         </div>
       </main>
     </div>
@@ -2205,7 +2636,6 @@ function Empty({ text }) {
 
 
 
-
 /* AUTHENTICATION FORM */
 
 function AuthForm({ mode, onSuccess }) {
@@ -2217,9 +2647,103 @@ function AuthForm({ mode, onSuccess }) {
     confirmPassword: ""
   });
 
+  const [verificationStep, setVerificationStep] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState("");
+  const [verificationCode, setVerificationCode] = useState("");
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const [showPassword, setShowPassword] = useState(false);
+
+  // ========================================
+  // PASSWORD STRENGTH
+  // ========================================
+
+  const password = form.password;
+
+  const passwordStrength = (() => {
+    if (!password) return "";
+
+    let score = 0;
+
+    if (password.length >= 8) score++;
+    if (password.length >= 12) score++;
+    if (/[A-Z]/.test(password)) score++;
+    if (/[a-z]/.test(password)) score++;
+    if (/[0-9]/.test(password)) score++;
+    if (/[^A-Za-z0-9]/.test(password)) score++;
+
+    if (score <= 2) return "Weak";
+    if (score <= 4) return "Medium";
+    return "Strong";
+  })();
+
+  // ========================================
+  // GENERATE STRONG PASSWORD
+  // ========================================
+
+  function generatePassword() {
+    const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const lower = "abcdefghijkmnopqrstuvwxyz";
+    const numbers = "23456789";
+    const symbols = "!@#$%&*?";
+
+    const all = upper + lower + numbers + symbols;
+
+    const randomIndex = max => {
+      const array = new Uint32Array(1);
+      window.crypto.getRandomValues(array);
+      return array[0] % max;
+    };
+
+    const chars = [
+      upper[randomIndex(upper.length)],
+      lower[randomIndex(lower.length)],
+      numbers[randomIndex(numbers.length)],
+      symbols[randomIndex(symbols.length)]
+    ];
+
+    while (chars.length < 16) {
+      chars.push(all[randomIndex(all.length)]);
+    }
+
+    // Shuffle characters
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = randomIndex(i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+
+    const generated = chars.join("");
+
+    setForm(prev => ({
+      ...prev,
+      password: generated,
+      confirmPassword: generated
+    }));
+
+    setShowPassword(true);
+    setError("");
+    setSuccess("Strong password generated. Save it somewhere safe.");
+  }
+
+  // ========================================
+  // COPY PASSWORD
+  // ========================================
+
+  async function copyPassword() {
+    try {
+      await navigator.clipboard.writeText(form.password);
+      setSuccess("Password copied. Save it in a secure password manager.");
+    } catch {
+      setError("Unable to copy password. Please copy it manually.");
+    }
+  }
+
+  // ========================================
+  // SUBMIT LOGIN / REGISTRATION
+  // ========================================
 
   async function submit(e) {
     e.preventDefault();
@@ -2235,6 +2759,14 @@ function AuthForm({ mode, onSuccess }) {
       return;
     }
 
+    if (
+      mode === "register" &&
+      form.password.length < 8
+    ) {
+      setError("Password must contain at least 8 characters.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -2246,29 +2778,220 @@ function AuthForm({ mode, onSuccess }) {
       });
 
       if (mode === "register") {
-        if (!data?.token || !data?.user) {
-          throw new Error(
-            "Registration succeeded, but automatic login failed. Please log in."
-          );
-        }
+        setVerificationEmail(
+          data.email || form.email.trim().toLowerCase()
+        );
 
-        setSuccess("Account created! Welcome to StudyHub.");
+        setVerificationStep(true);
+        setVerificationCode("");
 
-        // Automatically log in and open Student Dashboard.
-        onSuccess(data);
+        setSuccess(
+          "A 6-digit verification code has been sent to your email. Please check your inbox."
+        );
 
         return;
       }
 
-      // Normal login.
       onSuccess(data);
 
     } catch (e) {
-      setError(e.message || "Something went wrong.");
+      const message = e.message || "Something went wrong.";
+
+      if (
+        mode === "login" &&
+        (
+          message.toLowerCase().includes("verify your email") ||
+          message.toLowerCase().includes("verification code")
+        )
+      ) {
+        setVerificationEmail(form.email.trim().toLowerCase());
+        setVerificationStep(true);
+
+        setError(
+          "Your email is not verified. Enter your verification code or request a new one."
+        );
+      } else {
+        setError(message);
+      }
+
     } finally {
       setLoading(false);
     }
   }
+
+  // ========================================
+  // VERIFY EMAIL CODE
+  // ========================================
+
+  async function verifyCode(e) {
+    e.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    if (!/^\d{6}$/.test(verificationCode)) {
+      setError("Please enter a valid 6-digit code.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const data = await api("/auth/verify-code", {
+        method: "POST",
+        body: JSON.stringify({
+          email: verificationEmail,
+          code: verificationCode
+        })
+      });
+
+      if (!data?.token || !data?.user) {
+        throw new Error(
+          "Email verified, but automatic login failed. Please log in."
+        );
+      }
+
+      onSuccess(data);
+
+    } catch (e) {
+      setError(e.message || "Verification failed.");
+
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ========================================
+  // RESEND VERIFICATION CODE
+  // ========================================
+
+  async function resendCode() {
+    setError("");
+    setSuccess("");
+    setLoading(true);
+
+    try {
+      await api("/auth/resend-verification", {
+        method: "POST",
+        body: JSON.stringify({
+          email: verificationEmail
+        })
+      });
+
+      setSuccess(
+        "If your account is unverified and resend is available, a verification code will be sent."
+      );
+
+    } catch (e) {
+      setError(e.message || "Unable to resend verification code.");
+
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ========================================
+  // EMAIL VERIFICATION SCREEN
+  // ========================================
+
+  if (verificationStep) {
+    return (
+      <div className="auth-wrap">
+        <form className="auth-card" onSubmit={verifyCode}>
+          <span className="eyebrow">STUDENT PORTAL</span>
+
+          <h1>Verify your email</h1>
+
+          <p>
+            We have sent a 6-digit verification code to:
+          </p>
+
+          <strong>{verificationEmail}</strong>
+
+          <p style={{ marginTop: 15 }}>
+            Only an active email address that you can access
+            on your device is accepted.
+          </p>
+
+          <label>
+            Verification code
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="Enter 6-digit code"
+              maxLength={6}
+              required
+              value={verificationCode}
+              onChange={e =>
+                setVerificationCode(
+                  e.target.value.replace(/\D/g, "").slice(0, 6)
+                )
+              }
+            />
+          </label>
+
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {success && (
+            <p
+              style={{
+                color: "#15803d",
+                background: "#dcfce7",
+                padding: "12px",
+                borderRadius: "8px",
+                fontSize: "14px"
+              }}
+              role="status"
+            >
+              {success}
+            </p>
+          )}
+
+          <button
+            className="btn full"
+            type="submit"
+            disabled={loading || verificationCode.length !== 6}
+          >
+            {loading ? "Verifying..." : "Verify Email & Continue"}
+          </button>
+
+          <button
+            className="btn outline full"
+            type="button"
+            disabled={loading}
+            style={{ marginTop: 12 }}
+            onClick={resendCode}
+          >
+            Resend Verification Code
+          </button>
+
+          <button
+            className="btn outline full"
+            type="button"
+            disabled={loading}
+            style={{ marginTop: 12 }}
+            onClick={() => {
+              setVerificationStep(false);
+              setVerificationCode("");
+              setError("");
+              setSuccess("");
+            }}
+          >
+            Back to {mode === "register" ? "Registration" : "Login"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // ========================================
+  // LOGIN / REGISTRATION SCREEN
+  // ========================================
 
   return (
     <div className="auth-wrap">
@@ -2284,7 +3007,7 @@ function AuthForm({ mode, onSuccess }) {
         <p>
           {mode === "login"
             ? "Log in to access your purchased papers."
-            : "Register to purchase and save exam papers."}
+            : "Register using an active email address that you can access on your device."}
         </p>
 
         {mode === "register" && (
@@ -2334,7 +3057,7 @@ function AuthForm({ mode, onSuccess }) {
         <label>
           Password
           <input
-            type="password"
+            type={showPassword ? "text" : "password"}
             autoComplete={
               mode === "login"
                 ? "current-password"
@@ -2344,16 +3067,115 @@ function AuthForm({ mode, onSuccess }) {
             required
             value={form.password}
             onChange={e =>
-              setForm({ ...form, password: e.target.value })
+              setForm({
+                ...form,
+                password: e.target.value,
+                ...(mode === "register" &&
+                  form.confirmPassword === form.password
+                  ? { confirmPassword: e.target.value }
+                  : {})
+              })
             }
           />
         </label>
 
         {mode === "register" && (
-          <label>
+          <>
+            <button
+              type="button"
+              className="btn outline full"
+              onClick={generatePassword}
+              style={{ marginTop: 5 }}
+            >
+              Generate Strong Password
+            </button>
+
+            {form.password && (
+              <div style={{ marginTop: 10, marginBottom: 12 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    fontSize: "13px",
+                    marginBottom: 6
+                  }}
+                >
+                  <span>Password strength</span>
+
+                  <strong
+                    style={{
+                      color:
+                        passwordStrength === "Strong"
+                          ? "#15803d"
+                          : passwordStrength === "Medium"
+                          ? "#ca8a04"
+                          : "#dc2626"
+                    }}
+                  >
+                    {passwordStrength}
+                  </strong>
+                </div>
+
+                <div
+                  style={{
+                    height: 6,
+                    background: "#e5e7eb",
+                    borderRadius: 10,
+                    overflow: "hidden"
+                  }}
+                >
+                  <div
+                    style={{
+                      height: "100%",
+                      width:
+                        passwordStrength === "Strong"
+                          ? "100%"
+                          : passwordStrength === "Medium"
+                          ? "60%"
+                          : "25%",
+                      background:
+                        passwordStrength === "Strong"
+                          ? "#16a34a"
+                          : passwordStrength === "Medium"
+                          ? "#eab308"
+                          : "#dc2626",
+                      transition: "all 0.2s"
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          <button
+            type="button"
+            className="btn outline"
+            style={{ flex: 1 }}
+            onClick={() => setShowPassword(!showPassword)}
+          >
+            {showPassword ? "Hide Password" : "Show Password"}
+          </button>
+
+          {mode === "register" && (
+            <button
+              type="button"
+              className="btn outline"
+              style={{ flex: 1 }}
+              disabled={!form.password}
+              onClick={copyPassword}
+            >
+              Copy Password
+            </button>
+          )}
+        </div>
+
+        {mode === "register" && (
+          <label style={{ marginTop: 15 }}>
             Confirm password
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               minLength={8}
               required
@@ -2406,74 +3228,13 @@ function AuthForm({ mode, onSuccess }) {
 }
 
 
-/* EMAIL VERIFICATION */
-
-function EmailVerification({ onLogin, setNotice }) {
-  const [status, setStatus] = useState("loading");
-  const [message, setMessage] = useState("Verifying your email...");
-
-  useEffect(() => {
-    async function verifyEmail() {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const token = params.get("token");
-        const email = params.get("email");
-
-        if (!token || !email) {
-          setStatus("error");
-          setMessage("Verification link is invalid or incomplete.");
-          return;
-        }
-
-        const data = await api(
-          `/auth/verify-email?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`
-        );
-
-        setStatus("success");
-        setMessage(data.message || "Your email has been verified successfully.");
-      } catch (error) {
-        setStatus("error");
-        setMessage(error.message || "Email verification failed.");
-      }
-    }
-
-    verifyEmail();
-  }, []);
-
-  return (
-    <div className="auth-wrap">
-      <div className="auth-card">
-        <span className="eyebrow">STUDYHUB ACCOUNT</span>
-
-        <h1>
-          {status === "loading"
-            ? "Verifying email..."
-            : status === "success"
-            ? "Email verified!"
-            : "Verification failed"}
-        </h1>
-
-        <p role="status">{message}</p>
-
-        {status === "success" && (
-          <button className="btn full" onClick={onLogin}>
-            Continue to Login
-          </button>
-        )}
-
-        {status === "error" && (
-          <button className="btn full" onClick={onLogin}>
-            Go to Login
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /* UPLOAD FORM */
 
-function UploadForm({ onDone }) {
+function UploadForm({
+  onDone,
+  papers = [],
+  initialPaperId = ""
+}) {
   const initial = {
     title: "",
     category: "Notes",
@@ -2489,7 +3250,7 @@ function UploadForm({ onDone }) {
     language: "English",
     price: "0",
     previewStartPage: "1",
-previewEndPage: "1",
+    previewEndPage: "1",
     description: "",
     tags: "",
     metaTitle: "",
@@ -2498,9 +3259,23 @@ previewEndPage: "1",
   };
 
   const [form, setForm] = useState(initial);
+  const [uploadMode, setUploadMode] = useState("new");
+  const [selectedPaperId, setSelectedPaperId] = useState("");
+  useEffect(() => {
+  if (initialPaperId) {
+    setUploadMode("existing");
+    setSelectedPaperId(initialPaperId);
+  }
+}, [initialPaperId]);
   const [file, setFile] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const availablePapers = papers.filter(p => !p.isDeleted);
+
+  const selectedPaper = availablePapers.find(
+    p => p._id === selectedPaperId
+  );
 
   const field = (name, value) =>
     setForm(old => ({
@@ -2510,6 +3285,11 @@ previewEndPage: "1",
 
   async function submit(e) {
     e.preventDefault();
+
+    if (uploadMode === "existing" && !selectedPaperId) {
+      setError("Please select an existing paper.");
+      return;
+    }
 
     if (!file) {
       setError("Choose a PDF file first.");
@@ -2529,24 +3309,63 @@ previewEndPage: "1",
       return;
     }
 
+    if (
+      Number(form.previewStartPage) < 1 ||
+      Number(form.previewEndPage) < Number(form.previewStartPage)
+    ) {
+      setError("Please enter valid free preview page numbers.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
       const signed = await api("/papers/upload-url", {
         method: "POST",
-        body: JSON.stringify({ fileName: file.name, fileSize: file.size, contentType: "application/pdf" })
+        body: JSON.stringify({
+          fileName: file.name,
+          fileSize: file.size,
+          contentType: "application/pdf"
+        })
       });
-      await uploadSignedFile("studyhub-pdfs", signed.storagePath, signed.token, file);
-      await api("/papers", {
-        method: "POST",
-        body: JSON.stringify({ ...form, storageName: signed.storagePath, fileName: file.name, fileSize: file.size })
-      });
+
+      await uploadSignedFile(
+        "studyhub-pdfs",
+        signed.storagePath,
+        signed.token,
+        file
+      );
+
+      const payload = {
+        ...form,
+        storageName: signed.storagePath,
+        fileName: file.name,
+        fileSize: file.size
+      };
+
+      if (uploadMode === "existing") {
+        await api(`/papers/${selectedPaperId}/versions`, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+      } else {
+        await api("/papers", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+      }
 
       setForm(initial);
       setFile(null);
+      setSelectedPaperId("");
+      setUploadMode("new");
 
-      onDone("PDF resource uploaded successfully.");
+      onDone(
+        uploadMode === "existing"
+          ? "New PDF version uploaded successfully."
+          : "PDF resource uploaded successfully."
+      );
     } catch (e) {
       setError(e.message);
     } finally {
@@ -2558,6 +3377,66 @@ previewEndPage: "1",
     <Panel>
       <form className="upload-form" onSubmit={submit}>
         <div className="form-grid">
+
+          <label className="wide">
+            Upload type *
+            <select
+              value={uploadMode}
+              onChange={e => {
+                setUploadMode(e.target.value);
+                setSelectedPaperId("");
+                setError("");
+              }}
+            >
+              <option value="new">Create a new paper</option>
+              <option value="existing">
+                Upload a new version of an existing paper
+              </option>
+            </select>
+          </label>
+
+          {uploadMode === "existing" && (
+            <>
+              <label className="wide">
+                Select existing paper *
+                <select
+                  required
+                  value={selectedPaperId}
+                  onChange={e => setSelectedPaperId(e.target.value)}
+                >
+                  <option value="">Choose a paper</option>
+
+                  {availablePapers.map(p => (
+                    <option key={p._id} value={p._id}>
+                      {p.title}
+                      {p.currentVersion?.versionNumber
+                        ? ` — Version ${p.currentVersion.versionNumber}`
+                        : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {selectedPaper && (
+                <div className="wide">
+                  <p>
+                    <b>Selected:</b> {selectedPaper.title}
+                  </p>
+                  <small>
+                    Current version:{" "}
+                    {selectedPaper.currentVersion?.versionNumber || "Not migrated yet"}
+                  </small>
+                  <p>
+                    <small>
+                      A different PDF will become a new version.
+                      Previous buyers will retain access only to their purchased version.
+                    </small>
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
           <label>
             Resource title *
             <input
@@ -2725,31 +3604,28 @@ previewEndPage: "1",
               onChange={e => field("price", e.target.value)}
             />
           </label>
-          <label>
-  Free chapter starting page *
-  <input
-    type="number"
-    min="1"
-    required
-    value={form.previewStartPage}
-    onChange={e =>
-      field("previewStartPage", e.target.value)
-    }
-  />
-</label>
 
-<label>
-  Free chapter ending page *
-  <input
-    type="number"
-    min="1"
-    required
-    value={form.previewEndPage}
-    onChange={e =>
-      field("previewEndPage", e.target.value)
-    }
-  />
-</label>
+          <label>
+            Free chapter starting page *
+            <input
+              type="number"
+              min="1"
+              required
+              value={form.previewStartPage}
+              onChange={e => field("previewStartPage", e.target.value)}
+            />
+          </label>
+
+          <label>
+            Free chapter ending page *
+            <input
+              type="number"
+              min="1"
+              required
+              value={form.previewEndPage}
+              onChange={e => field("previewEndPage", e.target.value)}
+            />
+          </label>
 
           <label className="wide">
             Description
@@ -2804,7 +3680,7 @@ previewEndPage: "1",
               {file ? file.name : "Choose PDF resource *"}
             </b>
 
-            <small>PDF only · Upload one PDF per resource</small>
+            <small>PDF only · Maximum file size 20 MB</small>
 
             <input
               type="file"
@@ -2818,7 +3694,11 @@ previewEndPage: "1",
         {error && <p className="error">{error}</p>}
 
         <button className="btn" disabled={loading}>
-          {loading ? "Uploading..." : "Upload PDF resource"}
+          {loading
+            ? "Uploading..."
+            : uploadMode === "existing"
+              ? "Upload New PDF Version"
+              : "Upload PDF Resource"}
         </button>
       </form>
     </Panel>
@@ -2833,8 +3713,9 @@ function OrdersTable({ orders, onReview }) {
       <table>
         <thead>
           <tr>
-            <th>Student / Paper</th>
-            <th>Method</th>
+            <th>Student Details</th>
+            <th>Paper / Purchased Version</th>
+            <th>Payment Details</th>
             <th>Amount</th>
             <th>Status</th>
             <th>Review</th>
@@ -2844,21 +3725,82 @@ function OrdersTable({ orders, onReview }) {
         <tbody>
           {orders.map(o => (
             <tr key={o._id}>
+              {/* STUDENT DETAILS */}
               <td>
-                <b>{o.student?.name || "Student"}</b>
-                <small>{o.paper?.title}</small>
+                <b>
+                  {o.student?.name ||
+                    o.studentSnapshot?.name ||
+                    "Deleted Student"}
+                </b>
+
+                <small>
+                  {o.student?.email ||
+                    o.studentSnapshot?.email ||
+                    "No email available"}
+                </small>
+
+                <small>
+                  {o.student?.phone ||
+                    o.studentSnapshot?.phone ||
+                    "No phone available"}
+                </small>
               </td>
 
+              {/* PAPER AND PURCHASED VERSION */}
+              <td>
+                <b>
+                  {o.paper?.title ||
+                    o.paperSnapshot?.title ||
+                    "Deleted paper"}
+                </b>
+
+                <small>
+                  PDF: {o.paperVersion?.fileName ||
+                    o.purchasedFileName ||
+                    o.paperSnapshot?.fileName ||
+                    "Previous PDF"}
+                </small>
+
+                <small>
+                  Version: {o.paperVersion?.versionNumber
+                    ? `v${o.paperVersion.versionNumber}`
+                    : "Legacy version"}
+                </small>
+              </td>
+
+              {/* PAYMENT DETAILS */}
               <td>
                 {o.method}
+
                 <small>
-                  {o.transactionReference || "No transaction ID supplied"}
+                  Transaction ID: {o.transactionReference ||
+                    "Not supplied"}
                 </small>
-                {o.proofUrl ? <a className="text-btn" href={o.proofUrl} target="_blank" rel="noreferrer">View payment screenshot</a> : <small>No screenshot</small>}
+
+                <small>
+                  Payment date: {o.paymentDate
+                    ? new Date(o.paymentDate).toLocaleDateString()
+                    : "Not available"}
+                </small>
+
+                {o.proofUrl ? (
+                  <a
+                    className="text-btn"
+                    href={o.proofUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View payment screenshot
+                  </a>
+                ) : (
+                  <small>No screenshot</small>
+                )}
               </td>
 
+              {/* AMOUNT */}
               <td>{money(o.amount)}</td>
 
+              {/* STATUS */}
               <td>
                 <span
                   className={`pill ${
@@ -2873,6 +3815,7 @@ function OrdersTable({ orders, onReview }) {
                 </span>
               </td>
 
+              {/* REVIEW */}
               <td>
                 {o.status === "pending" ? (
                   <>
@@ -2905,6 +3848,7 @@ function OrdersTable({ orders, onReview }) {
     </div>
   );
 }
+
 
 /* EDIT PAPER */
 
@@ -2966,10 +3910,12 @@ async function togglePaperVisibility(p, refresh, setNotice) {
   }
 }
 
+
+
 /* DELETE PAPER */
 
 async function deletePaper(id, refresh, setNotice) {
-  if (!confirm("Delete this paper?")) return;
+  if (!confirm("Are you sure you want to delete this paper?")) return;
 
   try {
     await api(`/papers/${id}`, {
@@ -2978,9 +3924,15 @@ async function deletePaper(id, refresh, setNotice) {
 
     await refresh();
 
-    setNotice("Paper deleted.");
+    setNotice("Paper deleted successfully.");
   } catch (e) {
-    setNotice(e.message);
+    if (e.message.includes("completed purchases")) {
+      setNotice(
+        "This paper has completed purchases. Please use Hide instead of Delete."
+      );
+    } else {
+      setNotice(e.message || "Unable to delete paper.");
+    }
   }
 }
 
@@ -3138,6 +4090,7 @@ function CheckoutModal({ paper, onClose, onDone }) {
               marginTop: 12
             }}
           >
+             
             <span>
               <small>Account number</small>
               <strong
@@ -3147,7 +4100,7 @@ function CheckoutModal({ paper, onClose, onDone }) {
                   letterSpacing: 1
                 }}
               >
-                03197090270
+                03197090270 
               </strong>
             </span>
 
@@ -3160,6 +4113,18 @@ function CheckoutModal({ paper, onClose, onDone }) {
             >
               Copy number
             </button>
+            <span>
+              <small>Name</small>
+              <strong
+                style={{
+                  display: "block",
+                  fontSize: 16,
+                  letterSpacing: 1
+                }}
+              >
+                Hira Javaid
+              </strong>
+            </span>
           </div>
 
           <small>

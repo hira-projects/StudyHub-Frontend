@@ -1151,3 +1151,52 @@ td { border-color: #edf2ef; }
   }
 }
 
+.student-library-groups {
+  display: grid;
+  gap: 22px;
+  margin-top: 22px;
+}
+
+.student-library-group {
+  padding: 18px;
+  border: 1px solid #e5ece9;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.student-library-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.student-library-group-heading h3 {
+  margin: 0 0 5px;
+  color: #173d32;
+}
+
+.student-library-group-heading small {
+  color: #718078;
+}
+
+.student-library-group-heading button {
+  cursor: pointer;
+}
+
+.student-library-empty {
+  padding: 18px;
+  margin: 0;
+  color: #78847e;
+  background: #f7faf8;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .student-library-group {
+    padding: 12px;
+  }
+}
+
