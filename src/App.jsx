@@ -2680,67 +2680,7 @@ function AuthForm({ mode, onSuccess }) {
     return "Strong";
   })();
 
-  // ========================================
-  // GENERATE STRONG PASSWORD
-  // ========================================
-
-  function generatePassword() {
-    const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-    const lower = "abcdefghijkmnopqrstuvwxyz";
-    const numbers = "23456789";
-    const symbols = "!@#$%&*?";
-
-    const all = upper + lower + numbers + symbols;
-
-    const randomIndex = max => {
-      const array = new Uint32Array(1);
-      window.crypto.getRandomValues(array);
-      return array[0] % max;
-    };
-
-    const chars = [
-      upper[randomIndex(upper.length)],
-      lower[randomIndex(lower.length)],
-      numbers[randomIndex(numbers.length)],
-      symbols[randomIndex(symbols.length)]
-    ];
-
-    while (chars.length < 16) {
-      chars.push(all[randomIndex(all.length)]);
-    }
-
-    // Shuffle characters
-    for (let i = chars.length - 1; i > 0; i--) {
-      const j = randomIndex(i + 1);
-      [chars[i], chars[j]] = [chars[j], chars[i]];
-    }
-
-    const generated = chars.join("");
-
-    setForm(prev => ({
-      ...prev,
-      password: generated,
-      confirmPassword: generated
-    }));
-
-    setShowPassword(true);
-    setError("");
-    setSuccess("Strong password generated. Save it somewhere safe.");
-  }
-
-  // ========================================
-  // COPY PASSWORD
-  // ========================================
-
-  async function copyPassword() {
-    try {
-      await navigator.clipboard.writeText(form.password);
-      setSuccess("Password copied. Save it in a secure password manager.");
-    } catch {
-      setError("Unable to copy password. Please copy it manually.");
-    }
-  }
-
+  
   // ========================================
   // SUBMIT LOGIN / REGISTRATION
   // ========================================
@@ -3056,97 +2996,105 @@ function AuthForm({ mode, onSuccess }) {
 
         <label>
           Password
-          <input
-            type={showPassword ? "text" : "password"}
-            autoComplete={
-              mode === "login"
-                ? "current-password"
-                : "new-password"
-            }
-            minLength={8}
-            required
-            value={form.password}
-            onChange={e =>
-              setForm({
-                ...form,
-                password: e.target.value,
-                ...(mode === "register" &&
-                  form.confirmPassword === form.password
-                  ? { confirmPassword: e.target.value }
-                  : {})
-              })
-            }
-          />
-        </label>
-
-        {mode === "register" && (
-          <>
-            <button
-              type="button"
-              className="btn outline full"
-              onClick={generatePassword}
-              style={{ marginTop: 5 }}
-            >
-              Generate Strong Password
-            </button>
+          <div style={{ position: "relative" }}>
+            <input
+              type={showPassword ? "text" : "password"}
+              autoComplete={
+                mode === "login"
+                  ? "current-password"
+                  : "new-password"
+              }
+              minLength={8}
+              required
+              value={form.password}
+              style={{ paddingRight: "45px" }}
+              onChange={e =>
+                setForm({
+                  ...form,
+                  password: e.target.value,
+                  ...(mode === "register" &&
+                    form.confirmPassword === form.password
+                    ? { confirmPassword: e.target.value }
+                    : {})
+                })
+              }
+            />
 
             {form.password && (
-              <div style={{ marginTop: 10, marginBottom: 12 }}>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: "13px",
-                    marginBottom: 6
-                  }}
-                >
-                  <span>Password strength</span>
-
-                  <strong
-                    style={{
-                      color:
-                        passwordStrength === "Strong"
-                          ? "#15803d"
-                          : passwordStrength === "Medium"
-                          ? "#ca8a04"
-                          : "#dc2626"
-                    }}
-                  >
-                    {passwordStrength}
-                  </strong>
-                </div>
-
-                <div
-                  style={{
-                    height: 6,
-                    background: "#e5e7eb",
-                    borderRadius: 10,
-                    overflow: "hidden"
-                  }}
-                >
-                  <div
-                    style={{
-                      height: "100%",
-                      width:
-                        passwordStrength === "Strong"
-                          ? "100%"
-                          : passwordStrength === "Medium"
-                          ? "60%"
-                          : "25%",
-                      background:
-                        passwordStrength === "Strong"
-                          ? "#16a34a"
-                          : passwordStrength === "Medium"
-                          ? "#eab308"
-                          : "#dc2626",
-                      transition: "all 0.2s"
-                    }}
-                  />
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                style={{
+                  position: "absolute",
+                  right: "10px",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  border: "none",
+                  background: "transparent",
+                  cursor: "pointer",
+                  fontSize: "18px"
+                }}
+              >
+                {showPassword ? "🙈" : "👁️"}
+              </button>
             )}
-          </>
+          </div>
+        </label>
+
+        {mode === "register" && form.password && (
+          <div style={{ marginTop: 10, marginBottom: 12 }}>
+            <div style={{
+              display: "flex",
+              justifyContent: "space-between",
+              fontSize: "13px",
+              marginBottom: 6
+            }}>
+              <span>Password strength</span>
+              <strong>{passwordStrength}</strong>
+            </div>
+
+            <div style={{
+              height: 6,
+              background: "#e5e7eb",
+              borderRadius: 10,
+              overflow: "hidden"
+            }}>
+              <div style={{
+                height: "100%",
+                width:
+                  passwordStrength === "Strong" ? "100%" :
+                  passwordStrength === "Medium" ? "60%" : "25%",
+                background:
+                  passwordStrength === "Strong" ? "#16a34a" :
+                  passwordStrength === "Medium" ? "#eab308" : "#dc2626"
+              }} />
+            </div>
+          </div>
         )}
+ 
+        {mode === "register" && (
+          <label style={{ marginTop: 15 }}>
+            Confirm password
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              required
+              value={form.confirmPassword}
+              onChange={e =>
+                setForm({
+                  ...form,
+                  confirmPassword: e.target.value
+                })
+              }
+            />
+          </label>
+        )}
+
+        
+        
+         
 
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           <button
@@ -3158,24 +3106,14 @@ function AuthForm({ mode, onSuccess }) {
             {showPassword ? "Hide Password" : "Show Password"}
           </button>
 
-          {mode === "register" && (
-            <button
-              type="button"
-              className="btn outline"
-              style={{ flex: 1 }}
-              disabled={!form.password}
-              onClick={copyPassword}
-            >
-              Copy Password
-            </button>
-          )}
+          
         </div>
 
         {mode === "register" && (
           <label style={{ marginTop: 15 }}>
             Confirm password
             <input
-              type={showPassword ? "text" : "password"}
+            type="password"
               autoComplete="new-password"
               minLength={8}
               required
