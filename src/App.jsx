@@ -6,6 +6,7 @@ import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import React, { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { api, downloadPaper, previewPaper } from "./api";
 import { uploadSignedFile } from "./supabase";
@@ -145,7 +146,7 @@ function Seo({ page }) {
       title: "Past Papers and Study Resources | StudyHub",
       description:
         "Browse educational papers, Matric and Intermediate exam resources, university papers and research PDFs.",
-      index: false
+index: true
     },
 
     about: {
@@ -200,7 +201,7 @@ function Seo({ page }) {
     index: false
   };
 
-  const canonicalUrl = `${websiteUrl}/`;
+const canonicalUrl = `${websiteUrl}${pathFromPage(page)}`;
 
   return (
     <Helmet>
@@ -268,9 +269,64 @@ function Seo({ page }) {
   );
 }
 
+const validPages = [
+  "home",
+  "papers",
+  "dashboard",
+  "upload",
+  "manage",
+  "orders",
+  "students",
+  "resource-requests",
+  "resource-bachelor",
+  "my-resource-requests",
+  "resource-research",
+  "login",
+  "admin-login",
+  "register",
+  "verify-email",
+  "account",
+  "checkout"
+];
+
+function pageFromPath(pathname) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+
+  if (path === "/") return "home";
+
+  if (path.startsWith("/resource-chat/")) {
+    const requestId = path.slice("/resource-chat/".length);
+
+    return requestId
+      ? `resource-chat:${decodeURIComponent(requestId)}`
+      : null;
+  }
+
+  const page = path.slice(1);
+
+  return validPages.includes(page) ? page : null;
+}
+
+function pathFromPage(page) {
+  if (page === "home") return "/";
+
+  if (page.startsWith("resource-chat:")) {
+    const requestId = page.slice("resource-chat:".length);
+
+    return `/resource-chat/${encodeURIComponent(requestId)}`;
+  }
+
+  return validPages.includes(page) ? `/${page}` : "/";
+}
 function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [user, setUser] = useState(initialAuth);
-  const [page, setPage] = useState("home");
+
+  const [page, setPage] = useState(
+    () => pageFromPath(location.pathname) || "home"
+  );
 
   const [papers, setPapers] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -488,8 +544,9 @@ const matchesLibraryFilter = (() => {
     loadAccount();
   }, [user]);
 
-const go = (p, filter = null) => {
+  const go = (p, filter = null) => {
   setPage(p);
+  navigate(pathFromPage(p));
 
   if (p === "papers") {
     setLibraryFilter(filter);
@@ -515,7 +572,7 @@ const go = (p, filter = null) => {
     setCheckoutPaper(null);
     closePaperPreview();
 
-    setPage("home");
+   go("home");
     setNotice("You have logged out.");
   }
 
@@ -530,7 +587,7 @@ function loginSuccess(data) {
 
   setUser(data.user);
 
-  setPage("dashboard");
+go("dashboard");
   setNotice("Welcome to StudyHub | Hoor!");
 }
 
@@ -649,6 +706,16 @@ function closePaperPreview() {
   setCurrentPdfPage(1);
   setPdfError("");
 }
+useEffect(() => {
+  const nextPage = pageFromPath(location.pathname);
+
+  if (!nextPage) {
+    navigate("/", { replace: true });
+    return;
+  }
+
+  setPage(nextPage);
+}, [location.pathname, navigate]);
   return (
     <div className="app-shell">
       <Seo page={page} />
@@ -1282,7 +1349,7 @@ function closePaperPreview() {
 {/* EMAIL VERIFICATION */}
 {page === "verify-email" && (
   <EmailVerification
-    onLogin={() => setPage("login")}
+  onLogin={() => go("login")}
     setNotice={setNotice}
   />
 )}
