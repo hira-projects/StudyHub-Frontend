@@ -1,5 +1,10 @@
 User-agent: *
 Allow: /
+
 Disallow: /admin
+Disallow: /dashboard
 Disallow: /account
-Sitemap: https://YOUR_DOMAIN/sitemap.xml
+Disallow: /login
+Disallow: /register
+
+Sitemap: https://studyhub-frontend-platform.vercel.app/sitemap.xml

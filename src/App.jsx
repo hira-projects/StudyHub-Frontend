@@ -130,15 +130,140 @@ const initialAuth = () => {
     return null;
   }
 };
+function Seo({ page }) {
+  const websiteUrl = "https://studyhub-frontend-platform.vercel.app";
 
-function Seo({ title, description }) {
+  const seoPages = {
+    home: {
+      title: "StudyHub | Hoor – Past Papers and Study Resources",
+      description:
+        "Explore Matric, Intermediate, university past papers, research papers and educational study resources at StudyHub | Hoor.",
+      index: true
+    },
+
+    papers: {
+      title: "Past Papers and Study Resources | StudyHub",
+      description:
+        "Browse educational papers, Matric and Intermediate exam resources, university papers and research PDFs.",
+      index: false
+    },
+
+    about: {
+      title: "About StudyHub | Hoor",
+      description:
+        "Learn about StudyHub | Hoor and our educational resources for students.",
+      index: false
+    },
+
+    contact: {
+      title: "Contact StudyHub | Hoor",
+      description:
+        "Get assistance with your StudyHub account, study resources and purchases.",
+      index: false
+    },
+
+    login: {
+      title: "Student Login | StudyHub",
+      description: "Sign in to your StudyHub student account.",
+      index: false
+    },
+
+    register: {
+      title: "Create Student Account | StudyHub",
+      description: "Create your StudyHub student account.",
+      index: false
+    },
+
+    dashboard: {
+      title: "Student Dashboard | StudyHub",
+      description: "Manage your StudyHub learning account and purchases.",
+      index: false
+    },
+
+    account: {
+      title: "My Purchases | StudyHub",
+      description: "View your StudyHub purchases and educational resources.",
+      index: false
+    },
+
+    "admin-login": {
+      title: "Administrator Login | StudyHub",
+      description: "Secure StudyHub administrator login.",
+      index: false
+    }
+  };
+
+  const current = seoPages[page] || {
+    title: "StudyHub | Hoor – Student Learning Resources",
+    description:
+      "Explore educational resources, past papers and study materials at StudyHub | Hoor.",
+    index: false
+  };
+
+  const canonicalUrl = `${websiteUrl}/`;
+
   return (
     <Helmet>
-      {/* <title>{title} | StudyHub pdf | Hoor</title> */}
-      <meta name="description" content={description} />
-      <meta property="og:title" content={`${title} | StudyHub | Hoor`} />
-      <meta property="og:description" content={description} />
-      <meta name="robots" content="index,follow" />
+      <title>{current.title}</title>
+
+      <meta
+        name="description"
+        content={current.description}
+      />
+
+      <meta
+        name="robots"
+        content={
+          current.index
+            ? "index,follow,max-image-preview:large"
+            : "noindex,follow"
+        }
+      />
+
+      <link
+        rel="canonical"
+        href={canonicalUrl}
+      />
+
+      <meta
+        property="og:type"
+        content="website"
+      />
+
+      <meta
+        property="og:site_name"
+        content="StudyHub | Hoor"
+      />
+
+      <meta
+        property="og:title"
+        content={current.title}
+      />
+
+      <meta
+        property="og:description"
+        content={current.description}
+      />
+
+      <meta
+        property="og:url"
+        content={canonicalUrl}
+      />
+
+      <meta
+        name="twitter:card"
+        content="summary"
+      />
+
+      <meta
+        name="twitter:title"
+        content={current.title}
+      />
+
+      <meta
+        name="twitter:description"
+        content={current.description}
+      />
     </Helmet>
   );
 }
@@ -526,14 +651,7 @@ function closePaperPreview() {
 }
   return (
     <div className="app-shell">
-      <Seo
-        title={
-          page === "home"
-            ? "StudyHub pdf | Hoor"
-            : page[0].toUpperCase() + page.slice(1)
-        }
-        description="Browse, purchase and securely download exam papers and study resources."
-      />
+      <Seo page={page} />
 
       {/* PUBLIC HEADER */}
       {!showAdminWorkspace && page !== "dashboard" && page !== "home" && (
